@@ -129,3 +129,17 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# keycloak
+KEYCLOAK_ISSUER = os.environ["KEYCLOAK_ISSUER"]
+KEYCLOAK_JWKS_URL = os.environ["KEYCLOAK_JWKS_URL"]
+KEYCLOAK_AUDIENCE = os.environ.get("KEYCLOAK_AUDIENCE", "mylibrary-api")
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "accounts.authentication.KeycloakJWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",  # deny by default
+    ],
+}

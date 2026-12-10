@@ -2,16 +2,33 @@ services:
   postgres:
     image: postgres:17
     environment:
-      - POSTGRES_PASSWORD=password
+      - POSTGRES_PASSWORD=${POSTGRES_PASS:?missing}
       - POSTGRES_USER=library
       - POSTGRES_DB=library_db
+      - KEYCLOAK_DB_PASSWORD=${KEYCLOAK_DB_PASS:?missing}
     ports:
       - "5432:5432"
     volumes:
       - mylibrary-pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U library -d library_db"]
+      test: ["CMD-SHELL", "pg_isready -U library -d library_db -h localhost"]
       interval: 5s
       retries: 5
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: start-dev
+    ports:
+      - "8080:8080"
+    environment:
+      - KC_DB=postgres
+      - KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak_db
+      - KC_DB_USERNAME=keycloak
+      - KC_DB_PASSWORD=${KEYCLOAK_DB_PASS:?missing}
+      - KC_BOOTSTRAP_ADMIN_USERNAME=${KC_ADMIN_USER:?missing}
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=${KC_ADMIN_PASS:?missing}
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   mylibrary-pgdata:
