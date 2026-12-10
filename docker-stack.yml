@@ -1,0 +1,92 @@
+x-django-env: &django-env
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?missing}
+    DJANGO_DEBUG: "False"
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+    DB_NAME: library_db
+    DB_USER: library
+    DB_PASSWORD: ${POSTGRES_PASS:?missing}
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    KEYCLOAK_ISSUER: http://localhost:8080/realms/mylibrary
+    KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/mylibrary/protocol/openid-connect/certs
+    KEYCLOAK_AUDIENCE: mylibrary-api
+
+services:
+  postgres:
+    image: postgres:17
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASS:?missing}
+      - POSTGRES_USER=library
+      - POSTGRES_DB=library_db
+      - KEYCLOAK_DB_PASSWORD=${KEYCLOAK_DB_PASS:?missing}
+    configs:
+      - source: pg_init
+        target: /docker-entrypoint-initdb.d/01-keycloak.sh
+        mode: 0555
+    networks: [lib-db, auth-db] # in loc de porturi
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: start-dev --import-realm
+    ports:
+      - "8080:8080"
+    environment:
+      - KC_DB=postgres
+      - KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak_db
+      - KC_DB_USERNAME=keycloak
+      - KC_DB_PASSWORD=${KEYCLOAK_DB_PASS:?missing}
+      - KC_BOOTSTRAP_ADMIN_USERNAME=${KC_ADMIN_USER:?missing}
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=${KC_ADMIN_PASS:?missing}
+      - KC_HOSTNAME=http://localhost:8080
+    configs:
+      - source: realm
+        target: /opt/keycloak/data/import/realm-export.json
+    networks: [auth-db, lib-auth]
+
+  migrate:
+    image: mylibrary/library-service:dev
+    command: python manage.py migrate --noinput
+    environment: *django-env
+    deploy:
+      restart_policy:
+        condition: on-failure # pana postgres up
+    networks: [lib-db]
+
+  library-service:
+    image: mylibrary/library-service:dev
+    environment: *django-env
+    deploy:
+      replicas: 3
+    networks: [gw-lib, lib-db, lib-auth]
+
+  gateway:
+    image: nginx:stable-alpine
+    ports:
+      - "80:80"
+    configs:
+      - source: nginx
+        target: /etc/nginx/nginx.conf
+    networks: [gw-lib]
+
+
+networks:
+  gw-lib:
+  lib-db:
+  auth-db:
+  lib-auth:
+
+
+volumes:
+  pgdata:
+
+
+configs:
+  pg_init:
+    file: ./postgres/init/01-keycloak.sh
+  realm:
+    file: ./keycloak/realm-export.json
+  nginx:
+    file: ./nginx/nginx.conf
+      

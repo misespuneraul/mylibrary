@@ -1,0 +1,7 @@
+.env
+.env.example
+.dockerignore
+Dockerfile
+**/__pycache__
+**/*.pyc
+db.sqlite3
