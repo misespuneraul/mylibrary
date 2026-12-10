@@ -37,12 +37,26 @@ docker service ls
 | `GET /api/me/`    | any authenticated user |
 | `GET /api/users/` | `admin` only         |
 
-Get a token, then call the API:
+## Tests
+
+Helper that prints an access token for a demo user (password = username):
 
 ```bash
-curl -s -X POST http://localhost:8080/realms/mylibrary/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=mylibrary-web -d username=user1 -d password=user1
-curl -H "Authorization: Bearer <access_token>" http://localhost/api/me/
+tok() { curl -s -X POST http://localhost:8080/realms/mylibrary/protocol/openid-connect/token -d grant_type=password -d client_id=mylibrary-web -d username=$1 -d password=$1 | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])"; }
+```
+
+| # | Test | Expected |
+| - | ---- | -------- |
+| 1 | no token | `401` + `WWW-Authenticate: Bearer realm="mylibrary"` |
+| 2 | user1 → `/api/me/` | `200`, `"role":"base"` |
+| 3 | user1 → `/api/users/` | `403` |
+| 4 | user3 (admin) → `/api/users/` | `200`, list of users |
+
+```bash
+curl -i http://localhost/api/me/
+curl -s -H "Authorization: Bearer $(tok user1)" http://localhost/api/me/
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $(tok user1)" http://localhost/api/users/
+curl -s -H "Authorization: Bearer $(tok user3)" http://localhost/api/users/
 ```
 
 ## AI assistance
